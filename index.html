@@ -177,11 +177,11 @@ li{display:flex;align-items:stretch;gap:8px}
   var SPEEDS=[[0.7,'천천히 (0.7배)'],[0.85,'조금 천천히 (0.85배)'],[1,'보통 (1.0배)'],[1.2,'빠르게 (1.2배)']];
   var REPEATS=[['all','전체 반복'],['one','한 곡 반복'],['off','끝까지 한 번']];
   var SLEEPS=[0,15,30,60];
-  var st={speed:2,repeat:0,last:null,ko:true};
+  var st={speed:1,repeat:0,last:null,ko:true,v:2};
   var lineEls=[], lineIdx=-1;
   var abA=null, abB=null, sleepIdx=0, sleepEnd=0, sleepTimer=null;
 
-  try{var s=JSON.parse(localStorage.getItem('elp-settings')||'null'); if(s){st.speed=s.speed in SPEEDS?s.speed:2; st.repeat=s.repeat in REPEATS?s.repeat:0; st.last=s.last||null; st.ko=s.ko!==false;}}catch(e){}
+  try{var s=JSON.parse(localStorage.getItem('elp-settings')||'null'); if(s){st.speed=(s.v===2&&s.speed in SPEEDS)?s.speed:1; st.repeat=s.repeat in REPEATS?s.repeat:0; st.last=s.last||null; st.ko=s.ko!==false;}}catch(e){}
   function saveSt(){try{localStorage.setItem('elp-settings',JSON.stringify(st))}catch(e){}}
 
   /* ---- 저장소 (IndexedDB, 없으면 이번에 열어 둔 동안만 유지) ---- */
