@@ -1,5 +1,5 @@
 // 오프라인용: 한 번 받은 화면과 글꼴을 기기에 보관한다.
-var CACHE='elp-v7';
+var CACHE='elp-v8';
 var CORE=['./','index.html','manifest.webmanifest','icon-180.png','icon-512.png'];
 self.addEventListener('install',function(e){
   e.waitUntil(caches.open(CACHE).then(function(c){return c.addAll(CORE)}).then(function(){return self.skipWaiting()}));
@@ -9,6 +9,7 @@ self.addEventListener('activate',function(e){
 });
 self.addEventListener('fetch',function(e){
   if(e.request.method!=='GET'||e.request.url.indexOf('http')!==0)return;
+  if(e.request.url.indexOf('version.json')>=0)return; // 버전 확인은 항상 인터넷에서
   var nav=e.request.mode==='navigate';
   e.respondWith(caches.open(CACHE).then(function(c){
     return c.match(e.request,{ignoreSearch:nav}).then(function(hit){

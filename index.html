@@ -105,6 +105,7 @@ li{display:flex;align-items:stretch;gap:8px}
 .tool.del{color:#c2321f}
 .empty{border:2px dashed var(--line);border-radius:18px;padding:26px 18px;text-align:center;color:var(--muted)}
 .empty strong{display:block;font-family:var(--display);font-weight:400;font-size:22px;color:var(--ink);margin-bottom:6px}
+.verline{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .note{margin:14px 0 0;font-size:14px;color:var(--muted)}
 /* script */
 .script{display:flex;flex-direction:column;gap:8px}
@@ -199,6 +200,7 @@ li{display:flex;align-items:stretch;gap:8px}
       「+ 음원 넣기」를 눌러 아이패드의 파일 앱에 있는 MP3를 골라 주세요. 여러 개를 한 번에 고를 수 있어요.
     </div>
     <p class="note" id="note">넣은 음원은 이 아이패드에 저장되어 다음에 열어도 그대로 있어요.</p>
+    <p class="note verline"><span id="ver"></span> <button class="pill ghost small" id="upd">새 버전 확인</button></p>
   </section>
 </div>
 <audio id="audio" preload="metadata" playsinline></audio>
@@ -457,6 +459,30 @@ li{display:flex;align-items:stretch;gap:8px}
     }).catch(function(){$('pos').textContent='파일을 읽지 못했어요. 다시 골라 주세요.'});
     e.target.value='';
   });
+
+  /* ---- 오프라인 보관과 새 버전 받기 ---- */
+  var VERSION=8, swReg=null;
+  $('ver').textContent='버전 '+VERSION;
+  if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js').then(function(r){swReg=r}).catch(function(){})}
+  if(navigator.storage&&navigator.storage.persist){navigator.storage.persist().catch(function(){})}
+  function reloadFresh(){
+    var done=function(){location.reload()};
+    var p=[]; if(swReg)p.push(swReg.update().catch(function(){}));
+    if(window.caches)p.push(caches.keys().then(function(ks){return Promise.all(ks.map(function(k){return caches.delete(k)}))}).catch(function(){}));
+    Promise.all(p).then(done,done);
+  }
+  function checkUpdate(manual){
+    if(manual)$('ver').textContent='확인하는 중…';
+    fetch('version.json?t='+Date.now(),{cache:'no-store'}).then(function(r){return r.json()}).then(function(j){
+      if(!(j&&j.v>VERSION)){$('ver').textContent='버전 '+VERSION+(manual?' · 최신 버전이에요':''); return}
+      var tried=null; try{tried=sessionStorage.getItem('elp-upd')}catch(e){}
+      if(manual||(audio.paused&&tried!==String(j.v))){try{sessionStorage.setItem('elp-upd',String(j.v))}catch(e){} reloadFresh(); return}
+      $('ver').textContent='버전 '+VERSION+' · 새 버전 '+j.v+'이 있어요'; $('upd').textContent='새 버전 적용하기';
+    }).catch(function(){$('ver').textContent='버전 '+VERSION+(manual?' · 인터넷에 연결되지 않아 확인하지 못했어요':'')});
+  }
+  $('upd').onclick=function(){checkUpdate(true)};
+  document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible')checkUpdate(false)});
+  checkUpdate(false);
 
   /* ---- 시작 ---- */
   showOpts(); render(); showList();
