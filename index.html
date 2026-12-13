@@ -65,6 +65,11 @@ input[type=range]{width:100%;height:36px;margin:0;accent-color:var(--accent);bac
 .opts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .opt{background:var(--sunken);border-radius:16px;padding:10px 14px;text-align:left;min-height:64px;
   display:flex;flex-direction:column;justify-content:center;gap:2px}
+.opt.stepper{flex-direction:row;align-items:center;justify-content:space-between;gap:6px;padding:8px}
+.stepbtn{flex:none;width:48px;height:48px;border-radius:50%;background:var(--surface);font-size:26px;font-weight:700;line-height:1}
+.stepbtn:disabled{opacity:.35}
+.stepbtn:active{transform:scale(.94)}
+.stepval{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:2px;border-radius:12px;padding:4px}
 .opt small{font-size:13px;color:var(--muted);font-weight:500}
 .opt b{font-size:17px;font-weight:700;font-variant-numeric:tabular-nums}
 .opt[aria-pressed="true"]{background:var(--cool);color:#fff}
@@ -143,7 +148,11 @@ li{display:flex;align-items:stretch;gap:8px}
       <button class="round" id="next" aria-label="다음 음원"><svg viewBox="0 0 24 24"><path d="M15.5 5H18v14h-2.5zM4 5l10.5 7L4 19z"/></svg></button>
     </div>
     <div class="opts">
-      <button class="opt" id="speed"><small>속도</small><b id="speedV">보통 (1.0배)</b></button>
+      <div class="opt stepper" role="group" aria-label="속도">
+        <button class="stepbtn" id="slower" aria-label="속도 0.05 줄이기">−</button>
+        <button class="stepval" id="speed" aria-label="속도를 1.0배로 되돌리기"><small>속도</small><b id="speedV">1.00배</b></button>
+        <button class="stepbtn" id="faster" aria-label="속도 0.05 늘리기">+</button>
+      </div>
       <button class="opt" id="repeat"><small>반복</small><b id="repeatV">전체 반복</b></button>
       <button class="opt" id="ab" aria-pressed="false"><small>구간 반복</small><b id="abV">시작점 정하기</b></button>
       <button class="opt" id="sleep" aria-pressed="false"><small>꺼짐 예약</small><b id="sleepV">안 함</b></button>
@@ -174,14 +183,14 @@ li{display:flex;align-items:stretch;gap:8px}
 (function(){
   var $=function(id){return document.getElementById(id)};
   var audio=$('audio'), tracks=[], cur=-1, url=null, editing=false, seeking=false;
-  var SPEEDS=[[0.7,'천천히 (0.7배)'],[0.85,'조금 천천히 (0.85배)'],[1,'보통 (1.0배)'],[1.2,'빠르게 (1.2배)']];
+  var MINR=0.5, MAXR=1.5;
   var REPEATS=[['all','전체 반복'],['one','한 곡 반복'],['off','끝까지 한 번']];
   var SLEEPS=[0,15,30,60];
-  var st={speed:1,repeat:0,last:null,ko:true,v:2};
+  var st={rate:1,repeat:0,last:null,ko:true,v:3};
   var lineEls=[], lineIdx=-1;
   var abA=null, abB=null, sleepIdx=0, sleepEnd=0, sleepTimer=null;
 
-  try{var s=JSON.parse(localStorage.getItem('elp-settings')||'null'); if(s){st.speed=(s.v===2&&s.speed in SPEEDS)?s.speed:1; st.repeat=s.repeat in REPEATS?s.repeat:0; st.last=s.last||null; st.ko=s.ko!==false;}}catch(e){}
+  try{var s=JSON.parse(localStorage.getItem('elp-settings')||'null'); if(s){st.rate=(s.v===3&&s.rate>=MINR&&s.rate<=MAXR)?s.rate:1; st.repeat=s.repeat in REPEATS?s.repeat:0; st.last=s.last||null; st.ko=s.ko!==false;}}catch(e){}
   function saveSt(){try{localStorage.setItem('elp-settings',JSON.stringify(st))}catch(e){}}
 
   /* ---- 저장소 (IndexedDB, 없으면 이번에 열어 둔 동안만 유지) ---- */
@@ -288,7 +297,7 @@ li{display:flex;align-items:stretch;gap:8px}
     cur=i; var t=tracks[i]; clearAB();
     if(url)URL.revokeObjectURL(url);
     url=URL.createObjectURL(new Blob([t.data],{type:t.type||'audio/mpeg'}));
-    audio.src=url; audio.playbackRate=SPEEDS[st.speed][0];
+    audio.src=url; applyRate();
     st.last=t.id; saveSt(); showNow(); render(); renderScript();
     if('mediaSession' in navigator){try{navigator.mediaSession.metadata=new MediaMetadata({title:t.name,artist:'영어 듣기'})}catch(e){}}
     if(play)tryPlay();
@@ -313,7 +322,7 @@ li{display:flex;align-items:stretch;gap:8px}
     $('playIcon').innerHTML=playing?'<path d="M6 4.5h4.5v15H6zM13.5 4.5H18v15h-4.5z"/>':'<path d="M7 4.5v15l13-7.5z"/>';
     $('play').setAttribute('aria-label',playing?'잠깐 멈춤':'재생')}
   audio.addEventListener('play',setIcon); audio.addEventListener('pause',setIcon);
-  audio.addEventListener('loadedmetadata',function(){$('dur').textContent=fmt(audio.duration); audio.playbackRate=SPEEDS[st.speed][0]});
+  audio.addEventListener('loadedmetadata',function(){$('dur').textContent=fmt(audio.duration); applyRate()});
   audio.addEventListener('timeupdate',function(){
     if(abA!==null&&abB!==null&&audio.currentTime>=abB)audio.currentTime=abA;
     markLine();
@@ -340,8 +349,16 @@ li{display:flex;align-items:stretch;gap:8px}
   }catch(e){}}
 
   /* ---- 옵션 ---- */
-  function showOpts(){$('speedV').textContent=SPEEDS[st.speed][1]; $('repeatV').textContent=REPEATS[st.repeat][1]}
-  $('speed').onclick=function(){st.speed=(st.speed+1)%SPEEDS.length; audio.playbackRate=SPEEDS[st.speed][0]; saveSt(); showOpts()};
+  function applyRate(){
+    try{audio.preservesPitch=true; audio.webkitPreservesPitch=true}catch(e){}
+    audio.defaultPlaybackRate=st.rate; audio.playbackRate=st.rate;
+  }
+  function showOpts(){$('speedV').textContent=st.rate.toFixed(2)+'배'; $('repeatV').textContent=REPEATS[st.repeat][1];
+    $('slower').disabled=st.rate<=MINR+0.001; $('faster').disabled=st.rate>=MAXR-0.001}
+  function setRate(r){st.rate=Math.min(MAXR,Math.max(MINR,Math.round(r*20)/20)); applyRate(); saveSt(); showOpts()}
+  $('slower').onclick=function(){setRate(st.rate-0.05)};
+  $('faster').onclick=function(){setRate(st.rate+0.05)};
+  $('speed').onclick=function(){setRate(1)};
   $('repeat').onclick=function(){st.repeat=(st.repeat+1)%REPEATS.length; saveSt(); showOpts()};
   $('ab').onclick=function(){
     if(cur<0)return;
