@@ -114,6 +114,20 @@ li{display:flex;align-items:stretch;gap:8px}
 .line[aria-current="true"] .ko{color:inherit;opacity:.9}
 .lines.noko .ko{display:none}
 .pill.small{padding:6px 14px;font-size:14px;min-height:36px}
+.app.nolist{grid-template-columns:minmax(0,1fr)}
+.app.nolist #listPanel{display:none}
+.controls{display:contents}
+.app.nolist .title{min-height:0}
+.app.nolist .lines{max-height:max(220px,calc(100vh - 500px))}
+@media (min-width:900px){
+  .app.nolist .controls{display:flex;align-items:center;gap:24px}
+  .app.nolist .transport{flex:none;flex-wrap:nowrap}
+  .app.nolist .opts{flex:1;min-width:0}
+  .app.nolist .opt{min-height:52px;padding-top:6px;padding-bottom:6px}
+}
+.app.nolist .line .en{font-size:28px}
+.app.nolist .line .ko{font-size:18px}
+.app.nolist .line{padding:14px 18px}
 [hidden]{display:none!important}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
@@ -122,6 +136,7 @@ li{display:flex;align-items:stretch;gap:8px}
 <div class="app">
   <header>
     <h1>영어 듣기 플레이어</h1>
+    <button class="pill ghost" id="listBtn" aria-pressed="true">음원 목록 숨기기</button>
   </header>
 
   <section class="panel now" aria-label="재생기">
@@ -140,6 +155,7 @@ li{display:flex;align-items:stretch;gap:8px}
       <input type="range" id="seek" min="0" max="1000" value="0" step="1" aria-label="재생 위치" disabled>
       <div class="times"><span id="cur">0:00</span><span id="dur">0:00</span></div>
     </div>
+    <div class="controls">
     <div class="transport">
       <button class="round" id="prev" aria-label="이전 음원"><svg viewBox="0 0 24 24"><path d="M6 5h2.5v14H6zM20 5v14L9.5 12z"/></svg></button>
       <button class="round" id="back" aria-label="10초 뒤로">−10초</button>
@@ -157,9 +173,10 @@ li{display:flex;align-items:stretch;gap:8px}
       <button class="opt" id="ab" aria-pressed="false"><small>구간 반복</small><b id="abV">시작점 정하기</b></button>
       <button class="opt" id="sleep" aria-pressed="false"><small>꺼짐 예약</small><b id="sleepV">안 함</b></button>
     </div>
+    </div>
   </section>
 
-  <section class="panel" aria-label="음원 목록">
+  <section class="panel" id="listPanel" aria-label="음원 목록">
     <div class="listhead">
       <h2>음원 목록 <span id="count" class="label"></span></h2>
       <div class="heads">
@@ -186,11 +203,11 @@ li{display:flex;align-items:stretch;gap:8px}
   var MINR=0.5, MAXR=1.5;
   var REPEATS=[['all','전체 반복'],['one','한 곡 반복'],['off','끝까지 한 번']];
   var SLEEPS=[0,15,30,60];
-  var st={rate:1,repeat:0,last:null,ko:true,v:3};
+  var st={rate:1,repeat:0,last:null,ko:true,list:true,v:3};
   var lineEls=[], lineIdx=-1;
   var abA=null, abB=null, sleepIdx=0, sleepEnd=0, sleepTimer=null;
 
-  try{var s=JSON.parse(localStorage.getItem('elp-settings')||'null'); if(s){st.rate=(s.v===3&&s.rate>=MINR&&s.rate<=MAXR)?s.rate:1; st.repeat=s.repeat in REPEATS?s.repeat:0; st.last=s.last||null; st.ko=s.ko!==false;}}catch(e){}
+  try{var s=JSON.parse(localStorage.getItem('elp-settings')||'null'); if(s){st.rate=(s.v===3&&s.rate>=MINR&&s.rate<=MAXR)?s.rate:1; st.repeat=s.repeat in REPEATS?s.repeat:0; st.last=s.last||null; st.ko=s.ko!==false; st.list=s.list!==false;}}catch(e){}
   function saveSt(){try{localStorage.setItem('elp-settings',JSON.stringify(st))}catch(e){}}
 
   /* ---- 저장소 (IndexedDB, 없으면 이번에 열어 둔 동안만 유지) ---- */
@@ -393,6 +410,13 @@ li{display:flex;align-items:stretch;gap:8px}
   };
   $('edit').onclick=function(){editing=!editing; this.setAttribute('aria-pressed',editing); this.textContent=editing?'정리 끝내기':'목록 정리'; render()};
 
+  function showList(){
+    document.querySelector('.app').classList.toggle('nolist',!st.list);
+    $('listBtn').setAttribute('aria-pressed',st.list); $('listBtn').textContent=st.list?'음원 목록 숨기기':'음원 목록 보기';
+    var el=lineEls[lineIdx], box=$('lines'); if(el)box.scrollTop=el.offsetTop-box.offsetTop-(box.clientHeight-el.offsetHeight)/2;
+  }
+  $('listBtn').onclick=function(){st.list=!st.list; saveSt(); showList()};
+
   /* ---- 파일 넣기 ---- */
   $('file').addEventListener('change',function(e){
     var all=Array.prototype.slice.call(e.target.files||[]);
@@ -427,7 +451,7 @@ li{display:flex;align-items:stretch;gap:8px}
   });
 
   /* ---- 시작 ---- */
-  showOpts(); render();
+  showOpts(); render(); showList();
   openDb().then(dbAll).then(function(rows){
     if(!db)$('note').textContent='이 화면에서는 음원을 저장할 수 없어요. 다음에 열면 음원을 다시 넣어 주세요.';
     rows.sort(function(a,b){return (a.order||0)-(b.order||0)});
@@ -436,6 +460,7 @@ li{display:flex;align-items:stretch;gap:8px}
     var i=-1; tracks.forEach(function(t,k){if(t.id===st.last)i=k});
     if(i<0&&tracks.length)i=0;
     if(i>=0)load(i,false); else showNow();
+    if(!tracks.length&&!st.list){st.list=true; showList()}
   });
 })();
 </script>
