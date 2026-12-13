@@ -1,5 +1,5 @@
 // 오프라인용: 한 번 받은 화면과 글꼴을 기기에 보관한다.
-var CACHE='elp-v1';
+var CACHE='elp-v2';
 var CORE=['./','index.html','manifest.webmanifest','icon-180.png','icon-512.png'];
 self.addEventListener('install',function(e){
   e.waitUntil(caches.open(CACHE).then(function(c){return c.addAll(CORE)}).then(function(){return self.skipWaiting()}));

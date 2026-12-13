@@ -97,6 +97,18 @@ li{display:flex;align-items:stretch;gap:8px}
 .empty{border:2px dashed var(--line);border-radius:18px;padding:26px 18px;text-align:center;color:var(--muted)}
 .empty strong{display:block;font-family:var(--display);font-weight:400;font-size:22px;color:var(--ink);margin-bottom:6px}
 .note{margin:14px 0 0;font-size:14px;color:var(--muted)}
+/* script */
+.script{display:flex;flex-direction:column;gap:8px}
+.scripthead{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.lines{display:flex;flex-direction:column;gap:6px;max-height:300px;overflow-y:auto;-webkit-overflow-scrolling:touch;
+  border:2px solid var(--line);border-radius:16px;padding:8px}
+.line{text-align:left;border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:2px;width:100%}
+.line .en{font-size:20px;font-weight:700;line-height:1.35}
+.line .ko{font-size:15px;color:var(--muted)}
+.line[aria-current="true"]{background:var(--accent);color:var(--accent-ink)}
+.line[aria-current="true"] .ko{color:inherit;opacity:.9}
+.lines.noko .ko{display:none}
+.pill.small{padding:6px 14px;font-size:14px;min-height:36px}
 [hidden]{display:none!important}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
@@ -111,6 +123,13 @@ li{display:flex;align-items:stretch;gap:8px}
     <div>
       <div class="label" id="pos">음원을 골라 주세요</div>
       <div class="title" id="title">오른쪽에서 음원을 넣으면 여기에 제목이 보여요</div>
+    </div>
+    <div class="script" id="script" hidden>
+      <div class="scripthead">
+        <span class="label">문장을 누르면 그 문장부터 들려요</span>
+        <button class="pill ghost small" id="koBtn" aria-pressed="true">우리말 숨기기</button>
+      </div>
+      <div class="lines" id="lines"></div>
     </div>
     <div class="seek">
       <input type="range" id="seek" min="0" max="1000" value="0" step="1" aria-label="재생 위치" disabled>
@@ -137,7 +156,7 @@ li{display:flex;align-items:stretch;gap:8px}
       <div class="heads">
         <button class="pill ghost" id="edit" aria-pressed="false" hidden>목록 정리</button>
         <label class="pill add" for="file">+ 음원 넣기
-          <input type="file" id="file" accept="audio/*,.mp3,.m4a,.wav,.aac" multiple>
+          <input type="file" id="file" accept="audio/*,.mp3,.m4a,.wav,.aac,.json,application/json" multiple>
         </label>
       </div>
     </div>
@@ -146,7 +165,7 @@ li{display:flex;align-items:stretch;gap:8px}
       <strong>아직 음원이 없어요</strong>
       「+ 음원 넣기」를 눌러 아이패드의 파일 앱에 있는 MP3를 골라 주세요. 여러 개를 한 번에 고를 수 있어요.
     </div>
-    <p class="note" id="note">넣은 음원은 이 아이패드에 저장되어 다음에 열어도 그대로 있어요.</p>
+    <p class="note" id="note">넣은 음원은 이 아이패드에 저장되어 다음에 열어도 그대로 있어요. 음원과 이름이 같은 문장 파일(.json)을 함께 넣으면 문장이 화면에 나와요.</p>
   </section>
 </div>
 <audio id="audio" preload="metadata" playsinline></audio>
@@ -158,10 +177,11 @@ li{display:flex;align-items:stretch;gap:8px}
   var SPEEDS=[[0.7,'천천히 (0.7배)'],[0.85,'조금 천천히 (0.85배)'],[1,'보통 (1.0배)'],[1.2,'빠르게 (1.2배)']];
   var REPEATS=[['all','전체 반복'],['one','한 곡 반복'],['off','끝까지 한 번']];
   var SLEEPS=[0,15,30,60];
-  var st={speed:2,repeat:0,last:null};
+  var st={speed:2,repeat:0,last:null,ko:true};
+  var lineEls=[], lineIdx=-1;
   var abA=null, abB=null, sleepIdx=0, sleepEnd=0, sleepTimer=null;
 
-  try{var s=JSON.parse(localStorage.getItem('elp-settings')||'null'); if(s){st.speed=s.speed in SPEEDS?s.speed:2; st.repeat=s.repeat in REPEATS?s.repeat:0; st.last=s.last||null;}}catch(e){}
+  try{var s=JSON.parse(localStorage.getItem('elp-settings')||'null'); if(s){st.speed=s.speed in SPEEDS?s.speed:2; st.repeat=s.repeat in REPEATS?s.repeat:0; st.last=s.last||null; st.ko=s.ko!==false;}}catch(e){}
   function saveSt(){try{localStorage.setItem('elp-settings',JSON.stringify(st))}catch(e){}}
 
   /* ---- 저장소 (IndexedDB, 없으면 이번에 열어 둔 동안만 유지) ---- */
@@ -217,7 +237,7 @@ li{display:flex;align-items:stretch;gap:8px}
   function move(i,d){var j=i+d, t=tracks[i]; tracks[i]=tracks[j]; tracks[j]=t;
     if(cur===i)cur=j; else if(cur===j)cur=i; saveOrder(); render()}
   function remove(i){var t=tracks[i]; dbDel(t.id); tracks.splice(i,1);
-    if(i===cur){audio.pause(); audio.removeAttribute('src'); audio.load(); cur=-1; showNow()}
+    if(i===cur){audio.pause(); audio.removeAttribute('src'); audio.load(); cur=-1; showNow(); renderScript()}
     else if(i<cur)cur--;
     if(!tracks.length){editing=false; $('edit').setAttribute('aria-pressed','false'); $('edit').textContent='목록 정리'}
     render()}
@@ -228,6 +248,39 @@ li{display:flex;align-items:stretch;gap:8px}
     $('pos').textContent=t?(cur+1)+'번째 / 모두 '+tracks.length+'개':'음원을 골라 주세요';
     if(!t){$('cur').textContent='0:00'; $('dur').textContent='0:00'; $('seek').value=0}
   }
+  /* ---- 문장 보기 ---- */
+  function showKo(){$('lines').classList.toggle('noko',!st.ko); $('koBtn').setAttribute('aria-pressed',st.ko); $('koBtn').textContent=st.ko?'우리말 숨기기':'우리말 보기'}
+  $('koBtn').onclick=function(){st.ko=!st.ko; saveSt(); showKo()};
+  function renderScript(){
+    var t=tracks[cur], box=$('lines'); box.textContent=''; lineEls=[]; lineIdx=-1;
+    var ls=t&&t.script&&t.script.lines;
+    if(!ls||!ls.length){$('script').hidden=true; return}
+    ls.forEach(function(l){
+      var b=document.createElement('button'); b.className='line';
+      var en=document.createElement('span'); en.className='en'; en.textContent=l.en||''; b.append(en);
+      if(l.ko){var ko=document.createElement('span'); ko.className='ko'; ko.textContent=l.ko; b.append(ko)}
+      b.onclick=function(){audio.currentTime=Math.max(0,(+l.t||0)-0.15); tryPlay()};
+      box.append(b); lineEls.push(b);
+    });
+    $('script').hidden=false; showKo();
+  }
+  function markLine(){
+    var t=tracks[cur], ls=t&&t.script&&t.script.lines; if(!ls||!lineEls.length)return;
+    var now=audio.currentTime+0.2, k=-1;
+    for(var i=0;i<ls.length;i++){if((+ls[i].t||0)<=now)k=i; else break}
+    if(k===lineIdx)return;
+    if(lineEls[lineIdx])lineEls[lineIdx].removeAttribute('aria-current');
+    lineIdx=k;
+    var el=lineEls[k]; if(!el)return;
+    el.setAttribute('aria-current','true');
+    var box=$('lines'); box.scrollTop=el.offsetTop-box.offsetTop-(box.clientHeight-el.offsetHeight)/2;
+  }
+  function parseScript(txt){
+    try{var j=JSON.parse(txt), a=Array.isArray(j)?j:j.lines; if(!Array.isArray(a))return null;
+      a=a.filter(function(l){return l&&typeof l.en==='string'}).map(function(l){return {t:+l.t||0,en:l.en,ko:typeof l.ko==='string'?l.ko:''}});
+      a.sort(function(x,y){return x.t-y.t}); return a.length?{lines:a}:null}catch(e){return null}
+  }
+
   function clearAB(){abA=abB=null; $('ab').setAttribute('aria-pressed','false'); $('abV').textContent='시작점 정하기'}
 
   function load(i,play){
@@ -236,7 +289,7 @@ li{display:flex;align-items:stretch;gap:8px}
     if(url)URL.revokeObjectURL(url);
     url=URL.createObjectURL(new Blob([t.data],{type:t.type||'audio/mpeg'}));
     audio.src=url; audio.playbackRate=SPEEDS[st.speed][0];
-    st.last=t.id; saveSt(); showNow(); render();
+    st.last=t.id; saveSt(); showNow(); render(); renderScript();
     if('mediaSession' in navigator){try{navigator.mediaSession.metadata=new MediaMetadata({title:t.name,artist:'영어 듣기'})}catch(e){}}
     if(play)tryPlay();
   }
@@ -263,6 +316,7 @@ li{display:flex;align-items:stretch;gap:8px}
   audio.addEventListener('loadedmetadata',function(){$('dur').textContent=fmt(audio.duration); audio.playbackRate=SPEEDS[st.speed][0]});
   audio.addEventListener('timeupdate',function(){
     if(abA!==null&&abB!==null&&audio.currentTime>=abB)audio.currentTime=abA;
+    markLine();
     if(seeking)return;
     $('cur').textContent=fmt(audio.currentTime);
     if(isFinite(audio.duration)&&audio.duration>0)$('seek').value=Math.round(audio.currentTime/audio.duration*1000);
@@ -313,21 +367,31 @@ li{display:flex;align-items:stretch;gap:8px}
 
   /* ---- 파일 넣기 ---- */
   $('file').addEventListener('change',function(e){
-    var files=Array.prototype.slice.call(e.target.files||[]);
-    files.sort(function(a,b){return a.name.localeCompare(b.name,undefined,{numeric:true})});
+    var all=Array.prototype.slice.call(e.target.files||[]);
+    all.sort(function(a,b){return a.name.localeCompare(b.name,undefined,{numeric:true})});
+    var isJson=function(f){return /\.json$/i.test(f.name)||f.type==='application/json'};
+    var files=all.filter(function(f){return !isJson(f)}), scripts=all.filter(isJson);
     var jobs=files.map(function(f){return f.arrayBuffer().then(function(buf){
       return {id:Date.now().toString(36)+Math.random().toString(36).slice(2,8),name:cleanName(f.name),type:f.type,data:buf}})});
-    Promise.all(jobs).then(function(items){
-      var chain=Promise.resolve(), failed=false;
-      items.forEach(function(t){t.order=tracks.length; tracks.push(t); chain=chain.then(function(){return dbPut(t)}).then(function(ok){if(!ok)failed=true})});
-      render(); showNow();
+    var sjobs=scripts.map(function(f){return f.text().then(function(txt){return {name:cleanName(f.name),script:parseScript(txt)}})});
+    Promise.all([Promise.all(jobs),Promise.all(sjobs)]).then(function(r){
+      var items=r[0], scs=r[1], chain=Promise.resolve(), failed=false, msg='';
+      var save=function(t){chain=chain.then(function(){return dbPut(t)}).then(function(ok){if(!ok)failed=true})};
+      items.forEach(function(t){t.order=tracks.length; tracks.push(t)});
+      scs.forEach(function(sc){
+        if(!sc.script){msg='「'+sc.name+'」 문장 파일을 읽지 못했어요.';return}
+        var hit=null; tracks.forEach(function(t){if(t.name===sc.name)hit=t});
+        if(!hit){msg='「'+sc.name+'」 문장 파일과 이름이 같은 음원이 없어요. 음원을 먼저 넣어 주세요.';return}
+        hit.script=sc.script; if(items.indexOf(hit)<0)save(hit);
+      });
+      items.forEach(save);
+      render(); showNow(); if(cur>=0)renderScript();
+      if(cur<0&&tracks.length)load(tracks.length-items.length>=0&&items.length?tracks.length-items.length:0,false);
+      if(msg)$('note').textContent=msg;
       chain.then(function(){if(failed)$('note').textContent='이 화면에서는 음원을 저장할 수 없어요. 다음에 열면 음원을 다시 넣어 주세요.'});
     }).catch(function(){$('pos').textContent='파일을 읽지 못했어요. 다시 골라 주세요.'});
     e.target.value='';
   });
-
-  if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js').catch(function(){})}
-  if(navigator.storage&&navigator.storage.persist){navigator.storage.persist().catch(function(){})}
 
   /* ---- 시작 ---- */
   showOpts(); render();
