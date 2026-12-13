@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="영어 듣기">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#e6f1f8">
+<link rel="apple-touch-icon" href="icon-180.png">
+<title>영어 듣기 플레이어</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Jua&family=Noto+Sans+KR:wght@400;500;700&display=swap" rel="stylesheet">
+<style>
+/* layout: 왼쪽에 큰 재생기, 오른쪽에 음원 목록. 좁은 화면에서는 위아래로 쌓인다. */
+:root{
+  --bg:#e6f1f8; --surface:#ffffff; --sunken:#d6e6f1;
+  --ink:#15324a; --muted:#5b7387; --line:#c3d7e5;
+  --accent:#f0791a; --accent-ink:#ffffff; --cool:#1f7fb8;
+  --display:"Jua","Noto Sans KR",system-ui,sans-serif;
+  --body:"Noto Sans KR",system-ui,-apple-system,sans-serif;
+}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]){
+    --bg:#0f2231; --surface:#183246; --sunken:#0b1a26;
+    --ink:#eaf3f9; --muted:#9bb4c6; --line:#2b4a61;
+    --accent:#ff9440; --accent-ink:#1c1206; --cool:#6cc0f0; color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#0f2231; --surface:#183246; --sunken:#0b1a26;
+  --ink:#eaf3f9; --muted:#9bb4c6; --line:#2b4a61;
+  --accent:#ff9440; --accent-ink:#1c1206; --cool:#6cc0f0; color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font-family:var(--body);font-size:17px;line-height:1.5;
+  -webkit-tap-highlight-color:transparent}
+button{font:inherit;color:inherit;cursor:pointer;border:0;background:none;touch-action:manipulation}
+button:focus-visible,input:focus-visible,label:focus-within{outline:3px solid var(--cool);outline-offset:2px}
+.app{max-width:1100px;margin:0 auto;padding:20px 16px 32px;display:grid;gap:18px;
+  grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);align-items:start}
+@media (max-width:760px){.app{grid-template-columns:minmax(0,1fr)}}
+header{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+h1{font-family:var(--display);font-weight:400;font-size:30px;margin:0;line-height:1.2}
+.panel{background:var(--surface);border-radius:24px;padding:22px;min-width:0}
+
+/* player */
+.now{display:flex;flex-direction:column;gap:18px}
+.label{font-size:14px;color:var(--muted);font-weight:500}
+.title{font-family:var(--display);font-size:28px;line-height:1.25;word-break:keep-all;overflow-wrap:anywhere;text-wrap:balance;min-height:70px}
+.seek{display:flex;flex-direction:column;gap:6px}
+input[type=range]{width:100%;height:36px;margin:0;accent-color:var(--accent);background:transparent}
+.times{display:flex;justify-content:space-between;font-variant-numeric:tabular-nums;color:var(--muted);font-size:15px}
+.transport{display:flex;align-items:center;justify-content:center;gap:14px;flex-wrap:wrap}
+.round{width:64px;height:64px;border-radius:50%;background:var(--sunken);display:grid;place-items:center;
+  font-weight:700;font-size:14px;line-height:1}
+.round svg{width:28px;height:28px;fill:currentColor}
+.round.play{width:104px;height:104px;background:var(--accent);color:var(--accent-ink)}
+.round.play svg{width:48px;height:48px}
+.round:active{transform:scale(.95)}
+.round:disabled{opacity:.45}
+.opts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.opt{background:var(--sunken);border-radius:16px;padding:10px 14px;text-align:left;min-height:64px;
+  display:flex;flex-direction:column;justify-content:center;gap:2px}
+.opt small{font-size:13px;color:var(--muted);font-weight:500}
+.opt b{font-size:17px;font-weight:700;font-variant-numeric:tabular-nums}
+.opt[aria-pressed="true"]{background:var(--cool);color:#fff}
+.opt[aria-pressed="true"] small{color:#fff;opacity:.85}
+:root[data-theme="dark"] .opt[aria-pressed="true"]{color:#06202f}
+:root[data-theme="dark"] .opt[aria-pressed="true"] small{color:#06202f}
+@media (prefers-color-scheme:dark){
+  :root:not([data-theme="light"]) .opt[aria-pressed="true"],
+  :root:not([data-theme="light"]) .opt[aria-pressed="true"] small{color:#06202f}
+}
+
+/* list */
+.listhead{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:14px}
+h2{font-family:var(--display);font-weight:400;font-size:22px;margin:0}
+.pill{border-radius:999px;padding:10px 18px;font-weight:700;font-size:16px;min-height:44px;display:inline-flex;align-items:center;gap:6px}
+.pill.add{background:var(--accent);color:var(--accent-ink);cursor:pointer}
+.pill.ghost{background:var(--sunken)}
+.pill input{position:absolute;width:1px;height:1px;opacity:0}
+.heads{display:flex;gap:8px;flex-wrap:wrap}
+ol{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+li{display:flex;align-items:stretch;gap:8px}
+.track{flex:1;min-width:0;display:flex;align-items:center;gap:12px;text-align:left;
+  background:var(--sunken);border-radius:16px;padding:12px 14px;min-height:60px}
+.track .num{font-family:var(--display);font-size:20px;color:var(--muted);width:30px;text-align:center;flex:none;font-variant-numeric:tabular-nums}
+.track .name{flex:1;min-width:0;overflow-wrap:anywhere;font-weight:500}
+.track[aria-current="true"]{background:var(--accent);color:var(--accent-ink)}
+.track[aria-current="true"] .num{color:inherit}
+.tool{flex:none;width:48px;border-radius:14px;background:var(--sunken);font-weight:700}
+.tool.del{color:#c2321f}
+.empty{border:2px dashed var(--line);border-radius:18px;padding:26px 18px;text-align:center;color:var(--muted)}
+.empty strong{display:block;font-family:var(--display);font-weight:400;font-size:22px;color:var(--ink);margin-bottom:6px}
+.note{margin:14px 0 0;font-size:14px;color:var(--muted)}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <h1>영어 듣기 플레이어</h1>
+  </header>
+
+  <section class="panel now" aria-label="재생기">
+    <div>
+      <div class="label" id="pos">음원을 골라 주세요</div>
+      <div class="title" id="title">오른쪽에서 음원을 넣으면 여기에 제목이 보여요</div>
+    </div>
+    <div class="seek">
+      <input type="range" id="seek" min="0" max="1000" value="0" step="1" aria-label="재생 위치" disabled>
+      <div class="times"><span id="cur">0:00</span><span id="dur">0:00</span></div>
+    </div>
+    <div class="transport">
+      <button class="round" id="prev" aria-label="이전 음원"><svg viewBox="0 0 24 24"><path d="M6 5h2.5v14H6zM20 5v14L9.5 12z"/></svg></button>
+      <button class="round" id="back" aria-label="10초 뒤로">−10초</button>
+      <button class="round play" id="play" aria-label="재생"><svg viewBox="0 0 24 24" id="playIcon"><path d="M7 4.5v15l13-7.5z"/></svg></button>
+      <button class="round" id="fwd" aria-label="10초 앞으로">+10초</button>
+      <button class="round" id="next" aria-label="다음 음원"><svg viewBox="0 0 24 24"><path d="M15.5 5H18v14h-2.5zM4 5l10.5 7L4 19z"/></svg></button>
+    </div>
+    <div class="opts">
+      <button class="opt" id="speed"><small>속도</small><b id="speedV">보통 (1.0배)</b></button>
+      <button class="opt" id="repeat"><small>반복</small><b id="repeatV">전체 반복</b></button>
+      <button class="opt" id="ab" aria-pressed="false"><small>구간 반복</small><b id="abV">시작점 정하기</b></button>
+      <button class="opt" id="sleep" aria-pressed="false"><small>꺼짐 예약</small><b id="sleepV">안 함</b></button>
+    </div>
+  </section>
+
+  <section class="panel" aria-label="음원 목록">
+    <div class="listhead">
+      <h2>음원 목록 <span id="count" class="label"></span></h2>
+      <div class="heads">
+        <button class="pill ghost" id="edit" aria-pressed="false" hidden>목록 정리</button>
+        <label class="pill add" for="file">+ 음원 넣기
+          <input type="file" id="file" accept="audio/*,.mp3,.m4a,.wav,.aac" multiple>
+        </label>
+      </div>
+    </div>
+    <ol id="list"></ol>
+    <div class="empty" id="empty">
+      <strong>아직 음원이 없어요</strong>
+      「+ 음원 넣기」를 눌러 아이패드의 파일 앱에 있는 MP3를 골라 주세요. 여러 개를 한 번에 고를 수 있어요.
+    </div>
+    <p class="note" id="note">넣은 음원은 이 아이패드에 저장되어 다음에 열어도 그대로 있어요.</p>
+  </section>
+</div>
+<audio id="audio" preload="metadata" playsinline></audio>
+
+<script>
+(function(){
+  var $=function(id){return document.getElementById(id)};
+  var audio=$('audio'), tracks=[], cur=-1, url=null, editing=false, seeking=false;
+  var SPEEDS=[[0.7,'천천히 (0.7배)'],[0.85,'조금 천천히 (0.85배)'],[1,'보통 (1.0배)'],[1.2,'빠르게 (1.2배)']];
+  var REPEATS=[['all','전체 반복'],['one','한 곡 반복'],['off','끝까지 한 번']];
+  var SLEEPS=[0,15,30,60];
+  var st={speed:2,repeat:0,last:null};
+  var abA=null, abB=null, sleepIdx=0, sleepEnd=0, sleepTimer=null;
+
+  try{var s=JSON.parse(localStorage.getItem('elp-settings')||'null'); if(s){st.speed=s.speed in SPEEDS?s.speed:2; st.repeat=s.repeat in REPEATS?s.repeat:0; st.last=s.last||null;}}catch(e){}
+  function saveSt(){try{localStorage.setItem('elp-settings',JSON.stringify(st))}catch(e){}}
+
+  /* ---- 저장소 (IndexedDB, 없으면 이번에 열어 둔 동안만 유지) ---- */
+  var db=null;
+  function openDb(){return new Promise(function(res){
+    try{var r=indexedDB.open('elp-audio',1);
+      r.onupgradeneeded=function(){r.result.createObjectStore('tracks',{keyPath:'id'})};
+      r.onsuccess=function(){db=r.result;res()}; r.onerror=function(){res()}; r.onblocked=function(){res()};
+    }catch(e){res()}
+  })}
+  function dbAll(){return new Promise(function(res){
+    if(!db)return res([]);
+    try{var r=db.transaction('tracks').objectStore('tracks').getAll();
+      r.onsuccess=function(){res(r.result||[])}; r.onerror=function(){res([])};}catch(e){res([])}
+  })}
+  function dbPut(t){return new Promise(function(res){
+    if(!db)return res(false);
+    try{var tx=db.transaction('tracks','readwrite'); tx.objectStore('tracks').put(t);
+      tx.oncomplete=function(){res(true)}; tx.onerror=tx.onabort=function(){res(false)};}catch(e){res(false)}
+  })}
+  function dbDel(id){if(!db)return; try{db.transaction('tracks','readwrite').objectStore('tracks').delete(id)}catch(e){}}
+
+  function fmt(t){if(!isFinite(t)||t<0)t=0; t=Math.floor(t); var m=Math.floor(t/60), s=t%60; return m+':'+(s<10?'0':'')+s}
+  function cleanName(n){return n.replace(/\.[a-z0-9]{2,4}$/i,'').replace(/_/g,' ')}
+
+  /* ---- 목록 ---- */
+  function render(){
+    var ol=$('list'); ol.textContent='';
+    tracks.forEach(function(t,i){
+      var li=document.createElement('li');
+      var b=document.createElement('button'); b.className='track'; if(i===cur)b.setAttribute('aria-current','true');
+      var n=document.createElement('span'); n.className='num'; n.textContent=i+1;
+      var nm=document.createElement('span'); nm.className='name'; nm.textContent=t.name;
+      b.append(n,nm); b.onclick=function(){load(i,true)}; li.append(b);
+      if(editing){
+        [['▲','위로',-1],['▼','아래로',1]].forEach(function(d){
+          var m=document.createElement('button'); m.className='tool'; m.textContent=d[0]; m.setAttribute('aria-label',t.name+' '+d[1]);
+          m.disabled=(i+d[2]<0||i+d[2]>=tracks.length); m.onclick=function(){move(i,d[2])}; li.append(m);
+        });
+        var x=document.createElement('button'); x.className='tool del'; x.textContent='삭제'; x.setAttribute('aria-label',t.name+' 삭제');
+        x.onclick=function(){remove(i)}; li.append(x);
+      }
+      ol.append(li);
+    });
+    $('empty').hidden=tracks.length>0;
+    $('edit').hidden=tracks.length===0;
+    $('count').textContent=tracks.length?tracks.length+'개':'';
+    var none=tracks.length===0;
+    ['prev','back','play','fwd','next'].forEach(function(id){$(id).disabled=none});
+    $('seek').disabled=cur<0;
+  }
+  function saveOrder(){tracks.forEach(function(t,i){t.order=i; dbPut(t)})}
+  function move(i,d){var j=i+d, t=tracks[i]; tracks[i]=tracks[j]; tracks[j]=t;
+    if(cur===i)cur=j; else if(cur===j)cur=i; saveOrder(); render()}
+  function remove(i){var t=tracks[i]; dbDel(t.id); tracks.splice(i,1);
+    if(i===cur){audio.pause(); audio.removeAttribute('src'); audio.load(); cur=-1; showNow()}
+    else if(i<cur)cur--;
+    if(!tracks.length){editing=false; $('edit').setAttribute('aria-pressed','false'); $('edit').textContent='목록 정리'}
+    render()}
+
+  function showNow(){
+    var t=tracks[cur];
+    $('title').textContent=t?t.name:(tracks.length?'목록에서 음원을 눌러 주세요':'오른쪽에서 음원을 넣으면 여기에 제목이 보여요');
+    $('pos').textContent=t?(cur+1)+'번째 / 모두 '+tracks.length+'개':'음원을 골라 주세요';
+    if(!t){$('cur').textContent='0:00'; $('dur').textContent='0:00'; $('seek').value=0}
+  }
+  function clearAB(){abA=abB=null; $('ab').setAttribute('aria-pressed','false'); $('abV').textContent='시작점 정하기'}
+
+  function load(i,play){
+    if(i<0||i>=tracks.length)return;
+    cur=i; var t=tracks[i]; clearAB();
+    if(url)URL.revokeObjectURL(url);
+    url=URL.createObjectURL(new Blob([t.data],{type:t.type||'audio/mpeg'}));
+    audio.src=url; audio.playbackRate=SPEEDS[st.speed][0];
+    st.last=t.id; saveSt(); showNow(); render();
+    if('mediaSession' in navigator){try{navigator.mediaSession.metadata=new MediaMetadata({title:t.name,artist:'영어 듣기'})}catch(e){}}
+    if(play)tryPlay();
+  }
+  function tryPlay(){var p=audio.play(); if(p&&p.catch)p.catch(function(){})}
+  function step(d){
+    if(!tracks.length)return;
+    load((cur+d+tracks.length)%tracks.length,true);
+  }
+
+  /* ---- 재생 조작 ---- */
+  $('play').onclick=function(){
+    if(cur<0){load(0,true);return}
+    if(audio.paused)tryPlay(); else audio.pause();
+  };
+  $('prev').onclick=function(){ if(audio.currentTime>3){audio.currentTime=0} else step(-1) };
+  $('next').onclick=function(){step(1)};
+  $('back').onclick=function(){audio.currentTime=Math.max(0,audio.currentTime-10)};
+  $('fwd').onclick=function(){if(isFinite(audio.duration))audio.currentTime=Math.min(audio.duration-0.2,audio.currentTime+10)};
+
+  function setIcon(){var playing=!audio.paused;
+    $('playIcon').innerHTML=playing?'<path d="M6 4.5h4.5v15H6zM13.5 4.5H18v15h-4.5z"/>':'<path d="M7 4.5v15l13-7.5z"/>';
+    $('play').setAttribute('aria-label',playing?'잠깐 멈춤':'재생')}
+  audio.addEventListener('play',setIcon); audio.addEventListener('pause',setIcon);
+  audio.addEventListener('loadedmetadata',function(){$('dur').textContent=fmt(audio.duration); audio.playbackRate=SPEEDS[st.speed][0]});
+  audio.addEventListener('timeupdate',function(){
+    if(abA!==null&&abB!==null&&audio.currentTime>=abB)audio.currentTime=abA;
+    if(seeking)return;
+    $('cur').textContent=fmt(audio.currentTime);
+    if(isFinite(audio.duration)&&audio.duration>0)$('seek').value=Math.round(audio.currentTime/audio.duration*1000);
+  });
+  audio.addEventListener('ended',function(){
+    var mode=REPEATS[st.repeat][0];
+    if(mode==='one'){audio.currentTime=0; tryPlay()}
+    else if(cur<tracks.length-1)load(cur+1,true);
+    else if(mode==='all')load(0,true);
+  });
+  audio.addEventListener('error',function(){ if(cur>=0&&audio.src)$('pos').textContent='이 파일은 재생할 수 없어요. MP3 파일인지 확인해 주세요.' });
+  var seek=$('seek');
+  seek.addEventListener('input',function(){seeking=true; if(isFinite(audio.duration))$('cur').textContent=fmt(seek.value/1000*audio.duration)});
+  seek.addEventListener('change',function(){if(isFinite(audio.duration))audio.currentTime=seek.value/1000*audio.duration; seeking=false});
+
+  if('mediaSession' in navigator){try{
+    navigator.mediaSession.setActionHandler('play',tryPlay);
+    navigator.mediaSession.setActionHandler('pause',function(){audio.pause()});
+    navigator.mediaSession.setActionHandler('previoustrack',function(){step(-1)});
+    navigator.mediaSession.setActionHandler('nexttrack',function(){step(1)});
+  }catch(e){}}
+
+  /* ---- 옵션 ---- */
+  function showOpts(){$('speedV').textContent=SPEEDS[st.speed][1]; $('repeatV').textContent=REPEATS[st.repeat][1]}
+  $('speed').onclick=function(){st.speed=(st.speed+1)%SPEEDS.length; audio.playbackRate=SPEEDS[st.speed][0]; saveSt(); showOpts()};
+  $('repeat').onclick=function(){st.repeat=(st.repeat+1)%REPEATS.length; saveSt(); showOpts()};
+  $('ab').onclick=function(){
+    if(cur<0)return;
+    if(abA===null){abA=audio.currentTime; $('abV').textContent=fmt(abA)+'부터 · 끝점 정하기'; $('ab').setAttribute('aria-pressed','true')}
+    else if(abB===null){
+      if(audio.currentTime-abA<1){$('abV').textContent='조금 더 듣고 눌러 주세요';return}
+      abB=audio.currentTime; $('abV').textContent=fmt(abA)+' ~ '+fmt(abB)+' 반복 중'; audio.currentTime=abA}
+    else clearAB();
+  };
+  function sleepTick(){
+    var left=sleepEnd-Date.now();
+    if(left<=0){audio.pause(); stopSleep(); return}
+    $('sleepV').textContent=Math.ceil(left/60000)+'분 뒤 꺼짐';
+  }
+  function stopSleep(){clearInterval(sleepTimer); sleepTimer=null; sleepIdx=0; $('sleepV').textContent='안 함'; $('sleep').setAttribute('aria-pressed','false')}
+  $('sleep').onclick=function(){
+    sleepIdx=(sleepIdx+1)%SLEEPS.length; clearInterval(sleepTimer);
+    if(!SLEEPS[sleepIdx]){stopSleep();return}
+    sleepEnd=Date.now()+SLEEPS[sleepIdx]*60000; $('sleep').setAttribute('aria-pressed','true');
+    sleepTick(); sleepTimer=setInterval(sleepTick,5000);
+  };
+  $('edit').onclick=function(){editing=!editing; this.setAttribute('aria-pressed',editing); this.textContent=editing?'정리 끝내기':'목록 정리'; render()};
+
+  /* ---- 파일 넣기 ---- */
+  $('file').addEventListener('change',function(e){
+    var files=Array.prototype.slice.call(e.target.files||[]);
+    files.sort(function(a,b){return a.name.localeCompare(b.name,undefined,{numeric:true})});
+    var jobs=files.map(function(f){return f.arrayBuffer().then(function(buf){
+      return {id:Date.now().toString(36)+Math.random().toString(36).slice(2,8),name:cleanName(f.name),type:f.type,data:buf}})});
+    Promise.all(jobs).then(function(items){
+      var chain=Promise.resolve(), failed=false;
+      items.forEach(function(t){t.order=tracks.length; tracks.push(t); chain=chain.then(function(){return dbPut(t)}).then(function(ok){if(!ok)failed=true})});
+      render(); showNow();
+      chain.then(function(){if(failed)$('note').textContent='이 화면에서는 음원을 저장할 수 없어요. 다음에 열면 음원을 다시 넣어 주세요.'});
+    }).catch(function(){$('pos').textContent='파일을 읽지 못했어요. 다시 골라 주세요.'});
+    e.target.value='';
+  });
+
+  if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js').catch(function(){})}
+  if(navigator.storage&&navigator.storage.persist){navigator.storage.persist().catch(function(){})}
+
+  /* ---- 시작 ---- */
+  showOpts(); render();
+  openDb().then(dbAll).then(function(rows){
+    if(!db)$('note').textContent='이 화면에서는 음원을 저장할 수 없어요. 다음에 열면 음원을 다시 넣어 주세요.';
+    rows.sort(function(a,b){return (a.order||0)-(b.order||0)});
+    tracks=rows.concat(tracks);
+    render();
+    var i=-1; tracks.forEach(function(t,k){if(t.id===st.last)i=k});
+    if(i<0&&tracks.length)i=0;
+    if(i>=0)load(i,false); else showNow();
+  });
+})();
+</script>
+</body>
+</html>
