@@ -174,7 +174,7 @@ li{display:flex;align-items:stretch;gap:8px}
       <strong>아직 음원이 없어요</strong>
       「+ 음원 넣기」를 눌러 아이패드의 파일 앱에 있는 MP3를 골라 주세요. 여러 개를 한 번에 고를 수 있어요.
     </div>
-    <p class="note" id="note">넣은 음원은 이 아이패드에 저장되어 다음에 열어도 그대로 있어요. 음원과 이름이 같은 문장 파일(.json)을 함께 넣으면 문장이 화면에 나와요.</p>
+    <p class="note" id="note">넣은 음원은 이 아이패드에 저장되어 다음에 열어도 그대로 있어요.</p>
   </section>
 </div>
 <audio id="audio" preload="metadata" playsinline></audio>
@@ -290,6 +290,17 @@ li{display:flex;align-items:stretch;gap:8px}
       a.sort(function(x,y){return x.t-y.t}); return a.length?{lines:a}:null}catch(e){return null}
   }
 
+  /* 음원 파일 안에 들어 있는 문장 찾기 */
+  function embedded(buf){
+    try{var u=new Uint8Array(buf,0,Math.min(buf.byteLength,300000)), str='';
+      for(var i=0;i<u.length;i+=8192)str+=String.fromCharCode.apply(null,u.subarray(i,i+8192));
+      var m=/ELPSCRIPT:([A-Za-z0-9+\/=]+)/.exec(str); if(!m)return null;
+      var bin=atob(m[1]), b=new Uint8Array(bin.length); for(var k=0;k<bin.length;k++)b[k]=bin.charCodeAt(k);
+      return parseScript(new TextDecoder('utf-8').decode(b));
+    }catch(e){return null}
+  }
+  function baseName(n){return n.toLowerCase().replace(/[\s_-]*(\(\d+\)|\d+)$/,'').trim()}
+
   function clearAB(){abA=abB=null; $('ab').setAttribute('aria-pressed','false'); $('abV').textContent='시작점 정하기'}
 
   function load(i,play){
@@ -389,7 +400,8 @@ li{display:flex;align-items:stretch;gap:8px}
     var isJson=function(f){return /\.json$/i.test(f.name)||f.type==='application/json'};
     var files=all.filter(function(f){return !isJson(f)}), scripts=all.filter(isJson);
     var jobs=files.map(function(f){return f.arrayBuffer().then(function(buf){
-      return {id:Date.now().toString(36)+Math.random().toString(36).slice(2,8),name:cleanName(f.name),type:f.type,data:buf}})});
+      var t={id:Date.now().toString(36)+Math.random().toString(36).slice(2,8),name:cleanName(f.name),type:f.type,data:buf};
+      var sc=embedded(buf); if(sc)t.script=sc; return t})});
     var sjobs=scripts.map(function(f){return f.text().then(function(txt){return {name:cleanName(f.name),script:parseScript(txt)}})});
     Promise.all([Promise.all(jobs),Promise.all(sjobs)]).then(function(r){
       var items=r[0], scs=r[1], chain=Promise.resolve(), failed=false, msg='';
@@ -397,8 +409,12 @@ li{display:flex;align-items:stretch;gap:8px}
       items.forEach(function(t){t.order=tracks.length; tracks.push(t)});
       scs.forEach(function(sc){
         if(!sc.script){msg='「'+sc.name+'」 문장 파일을 읽지 못했어요.';return}
-        var hit=null; tracks.forEach(function(t){if(t.name===sc.name)hit=t});
-        if(!hit){msg='「'+sc.name+'」 문장 파일과 이름이 같은 음원이 없어요. 음원을 먼저 넣어 주세요.';return}
+        var hits=tracks.filter(function(t){return t.name===sc.name});
+        if(!hits.length)hits=tracks.filter(function(t){return baseName(t.name)===baseName(sc.name)});
+        var hit=hits.length?hits[hits.length-1]:null;
+        if(!hit&&scs.length===1&&items.length===1)hit=items[0];
+        if(!hit&&scs.length===1&&!items.length&&cur>=0)hit=tracks[cur];
+        if(!hit){msg='「'+sc.name+'」 문장 파일에 맞는 음원을 찾지 못했어요. 음원을 먼저 틀어 놓고 문장 파일만 다시 넣어 주세요.';return}
         hit.script=sc.script; if(items.indexOf(hit)<0)save(hit);
       });
       items.forEach(save);
