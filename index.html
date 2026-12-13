@@ -70,15 +70,19 @@ input[type=range]{width:100%;height:36px;margin:0;accent-color:var(--accent);bac
 .stepbtn:disabled{opacity:.35}
 .stepbtn:active{transform:scale(.94)}
 .stepval{flex:1;min-width:0;display:flex;flex-direction:column;align-items:center;gap:2px;border-radius:12px;padding:4px}
+.opt.abwrap{flex-direction:row;align-items:center;gap:8px;padding:0 8px 0 0}
+.abmain{flex:1;min-width:0;align-self:stretch;text-align:left;padding:10px 6px 10px 14px;border-radius:16px;display:flex;flex-direction:column;justify-content:center;gap:2px}
+.abx{flex:none;min-height:44px;padding:0 16px;border-radius:999px;background:var(--surface);color:var(--ink);font-weight:700;font-size:15px}
+.abx:active{transform:scale(.95)}
 .opt small{font-size:13px;color:var(--muted);font-weight:500}
 .opt b{font-size:17px;font-weight:700;font-variant-numeric:tabular-nums}
-.opt[aria-pressed="true"]{background:var(--cool);color:#fff}
-.opt[aria-pressed="true"] small{color:#fff;opacity:.85}
-:root[data-theme="dark"] .opt[aria-pressed="true"]{color:#06202f}
-:root[data-theme="dark"] .opt[aria-pressed="true"] small{color:#06202f}
+.opt:is([aria-pressed="true"],.on){background:var(--cool);color:#fff}
+.opt:is([aria-pressed="true"],.on) small{color:#fff;opacity:.85}
+:root[data-theme="dark"] .opt:is([aria-pressed="true"],.on){color:#06202f}
+:root[data-theme="dark"] .opt:is([aria-pressed="true"],.on) small{color:#06202f}
 @media (prefers-color-scheme:dark){
-  :root:not([data-theme="light"]) .opt[aria-pressed="true"],
-  :root:not([data-theme="light"]) .opt[aria-pressed="true"] small{color:#06202f}
+  :root:not([data-theme="light"]) .opt:is([aria-pressed="true"],.on),
+  :root:not([data-theme="light"]) .opt:is([aria-pressed="true"],.on) small{color:#06202f}
 }
 
 /* list */
@@ -170,7 +174,10 @@ li{display:flex;align-items:stretch;gap:8px}
         <button class="stepbtn" id="faster" aria-label="속도 0.05 늘리기">+</button>
       </div>
       <button class="opt" id="repeat"><small>반복</small><b id="repeatV">전체 반복</b></button>
-      <button class="opt" id="ab" aria-pressed="false"><small>구간 반복</small><b id="abV">시작점 정하기</b></button>
+      <div class="opt abwrap" id="abBox">
+        <button class="abmain" id="ab"><small id="abL">구간 반복</small><b id="abV">시작점 정하기</b></button>
+        <button class="abx" id="abX" hidden>취소</button>
+      </div>
       <button class="opt" id="sleep" aria-pressed="false"><small>꺼짐 예약</small><b id="sleepV">안 함</b></button>
     </div>
     </div>
@@ -318,7 +325,7 @@ li{display:flex;align-items:stretch;gap:8px}
   }
   function baseName(n){return n.toLowerCase().replace(/[\s_-]*(\(\d+\)|\d+)$/,'').trim()}
 
-  function clearAB(){abA=abB=null; $('ab').setAttribute('aria-pressed','false'); $('abV').textContent='시작점 정하기'}
+  function clearAB(){abA=abB=null; $('abBox').classList.remove('on'); $('abX').hidden=true; $('abL').textContent='구간 반복'; $('abV').textContent='시작점 정하기'}
 
   function load(i,play){
     if(i<0||i>=tracks.length)return;
@@ -388,12 +395,13 @@ li{display:flex;align-items:stretch;gap:8px}
   $('faster').onclick=function(){setRate(st.rate+0.05)};
   $('speed').onclick=function(){setRate(1)};
   $('repeat').onclick=function(){st.repeat=(st.repeat+1)%REPEATS.length; saveSt(); showOpts()};
+  $('abX').onclick=clearAB;
   $('ab').onclick=function(){
     if(cur<0)return;
-    if(abA===null){abA=audio.currentTime; $('abV').textContent=fmt(abA)+'부터 · 끝점 정하기'; $('ab').setAttribute('aria-pressed','true')}
+    if(abA===null){abA=audio.currentTime; $('abL').textContent='끝점에서 한 번 더 누르기'; $('abV').textContent=fmt(abA)+' ~ ?'; $('abBox').classList.add('on'); $('abX').hidden=false}
     else if(abB===null){
-      if(audio.currentTime-abA<1){$('abV').textContent='조금 더 듣고 눌러 주세요';return}
-      abB=audio.currentTime; $('abV').textContent=fmt(abA)+' ~ '+fmt(abB)+' 반복 중'; audio.currentTime=abA}
+      if(audio.currentTime-abA<1){$('abL').textContent='조금 더 듣고 눌러 주세요';return}
+      abB=audio.currentTime; $('abL').textContent='구간 반복 중'; $('abV').textContent=fmt(abA)+' ~ '+fmt(abB); audio.currentTime=abA}
     else clearAB();
   };
   function sleepTick(){
